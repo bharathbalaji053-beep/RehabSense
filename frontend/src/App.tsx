@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, ActivitySquare, ArrowUpRight, Bell, CheckCircle2, ChevronDown, Clock3, Download, Gauge, Hand, LayoutDashboard, Menu, Pause, Play, Radio, Settings2, ShieldCheck, Target, Timer, TrendingUp, X, Sparkles, SlidersHorizontal, BrainCircuit } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
-const API = import.meta.env.VITE_API_BASE || 'http://127.0.0.1:8000'
+const API = import.meta.env.VITE_API_BASE || 'http://rehabsense-api.onrender.com'
 const EXERCISES = [
  {name:'Finger Flexion', region:'Finger', description:'Bend the fingers toward the palm, then return to a comfortable open position.', signal:'Finger flexion angle'},
  {name:'Finger Extension', region:'Finger', description:'Straighten the fingers from a bent position without forcing the joints.', signal:'Finger extension movement'},
