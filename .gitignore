@@ -1,27 +1,30 @@
-# Frontend dependencies and generated files
+
+# Node.js
+node_modules/
 frontend/node_modules/
 frontend/dist/
-frontend/.env
-frontend/.env.*
 
-# Backend virtual environments and caches
-backend/.venv/
-backend/venv/
-backend/__pycache__/
-backend/**/__pycache__/
-backend/.env
-backend/.env.*
-
-# Python generated files
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
 *.pyo
+.venv/
+venv/
+env/
 
-# Local databases
-*.db
-*.sqlite
-*.sqlite3
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
 
-# Operating system files
+# IDE and operating system
+.vscode/
+.idea/
 .DS_Store
 Thumbs.db
+
+# Build and cache files
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/

@@ -1,64 +1,1761 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Activity, ActivitySquare, ArrowUpRight, Bell, CheckCircle2, ChevronDown, Clock3, Download, Gauge, Hand, LayoutDashboard, Menu, Pause, Play, Radio, Settings2, ShieldCheck, Target, Timer, TrendingUp, X, Sparkles, SlidersHorizontal, BrainCircuit } from 'lucide-react'
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
-const API = import.meta.env.VITE_API_BASE || 'https://rehabsense-api.onrender.com'
-const EXERCISES = [
- {name:'Finger Flexion', region:'Finger', description:'Bend the fingers toward the palm, then return to a comfortable open position.', signal:'Finger flexion angle'},
- {name:'Finger Extension', region:'Finger', description:'Straighten the fingers from a bent position without forcing the joints.', signal:'Finger extension movement'},
- {name:'Finger Abduction', region:'Finger', description:'Spread the fingers apart, then bring them back together comfortably.', signal:'Finger spread movement'},
- {name:'Finger Adduction', region:'Finger', description:'Bring the fingers together from a gently spread position.', signal:'Finger closing movement'},
- {name:'Thumb Opposition', region:'Finger', description:'Move the thumb toward each fingertip in sequence.', signal:'Thumb movement'},
- {name:'Thumb Flexion & Extension', region:'Finger', description:'Move the thumb inward and return to the starting position.', signal:'Thumb flexion movement'},
- {name:'Wrist Flexion', region:'Wrist', description:'Bend the wrist toward the palm within a comfortable range.', signal:'Wrist angle'},
- {name:'Wrist Extension', region:'Wrist', description:'Bend the wrist backward within a comfortable range.', signal:'Wrist angle'},
- {name:'Radial Deviation', region:'Wrist', description:'Move the hand sideways toward the thumb side.', signal:'Side-to-side wrist movement'},
- {name:'Ulnar Deviation', region:'Wrist', description:'Move the hand sideways toward the little-finger side.', signal:'Side-to-side wrist movement'},
-] as const
-type Reading = {time:string; flexion:number; wrist:number; reps:number}
-type Session = {id:number;started_at:string;ended_at:string;duration_seconds:number;repetitions:number;average_flexion:number;average_wrist_angle:number;mode:string;exercise_name:string}
-type Status = 'idle'|'running'|'paused'
-const fmtTime=(n:number)=>`${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`
-const avg=(a:number[])=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0
-const dateLabel=(s:string)=>{const d=new Date(s);return Number.isNaN(d.getTime())?s:d.toLocaleString()}
+import { useEffect, useMemo, useState } from 'react'
+import type { LucideIcon } from 'lucide-react'
+import {
+  Activity,
+  ArrowUpRight,
+  Bell,
+  CalendarDays,
+  ChartNoAxesCombined,
+  CircleHelp,
+  ClipboardList,
+  Download,
+  Dumbbell,
+  Eye,
+  EyeOff,
+  FileText,
+  Hand,
+  HeartPulse,
+  House,
+  LogOut,
+  Menu,
+  Pause,
+  Play,
+  RotateCw,
+  Search,
+  Settings,
+  ShieldCheck,
+  Square,
+  UserRound,
+  Waves,
+  Wifi,
+  WifiOff,
+} from 'lucide-react'
 
-export default function App(){
- const [page,setPage]=useState<'overview'|'sessions'|'protocol'|'exercises'>('overview')
- const [status,setStatus]=useState<Status>('idle'),[seconds,setSeconds]=useState(0),[readings,setReadings]=useState<Reading[]>([])
- const [sessions,setSessions]=useState<Session[]>([]),[apiOnline,setApiOnline]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('')
- const [target,setTarget]=useState(10),[mobileNav,setMobileNav]=useState(false),[startedAt,setStartedAt]=useState(''),[selectedExercise,setSelectedExercise]=useState<string>('Finger Flexion')
- const phase=useRef(0),high=useRef(false),repCount=useRef(0)
- const latest=readings[readings.length-1],reps=latest?.reps??0,progress=Math.min(100,Math.round(reps/target*100))
- const isWristExercise=EXERCISES.find(x=>x.name===selectedExercise)?.region==='Wrist'
- const chartData=useMemo(()=>readings.slice(-36).map(r=>({...r,movement:isWristExercise?r.wrist:r.flexion})),[readings,isWristExercise])
- const loadSessions=useCallback(async()=>{try{const r=await fetch(`${API}/api/sessions`);if(!r.ok)throw Error();setSessions(await r.json());setApiOnline(true)}catch{setApiOnline(false)}},[])
- useEffect(()=>{void loadSessions()},[loadSessions])
- useEffect(()=>{if(status!=='running')return;const id=window.setInterval(()=>setSeconds(s=>s+1),1000);return()=>clearInterval(id)},[status])
- useEffect(()=>{if(status!=='running')return;const id=window.setInterval(()=>{phase.current+=.36;const wave=(Math.sin(phase.current)+1)/2;const flexion=Math.max(0,Math.min(100,Math.round(8+wave*78+(Math.random()*5-2.5))));const wrist=Math.round(-12+Math.sin(phase.current*.72)*42);if(flexion>65&&!high.current){repCount.current++;high.current=true}if(flexion<28)high.current=false;setReadings(old=>[...old,{time:new Date().toLocaleTimeString([],{minute:'2-digit',second:'2-digit'}),flexion,wrist,reps:repCount.current}].slice(-120))},900);return()=>clearInterval(id)},[status])
- function start(){setError('');if(status==='running')return;if(status==='idle'){setReadings([]);setSeconds(0);repCount.current=0;high.current=false;phase.current=0;setStartedAt(new Date().toISOString())}setStatus('running');setNotice('Demo started. All sensor values shown are simulated.')}
- async function finish(){setStatus('idle');if(!readings.length||!startedAt){setNotice('No readings to save yet. Start the demo and wait for data.');return}try{const r=await fetch(`${API}/api/sessions`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({started_at:startedAt,ended_at:new Date().toISOString(),duration_seconds:seconds,repetitions:repCount.current,average_flexion:Number(avg(readings.map(x=>x.flexion)).toFixed(1)),average_wrist_angle:Number(avg(readings.map(x=>x.wrist)).toFixed(1)),mode:'demo',exercise_name:selectedExercise})});if(!r.ok)throw Error();await loadSessions();setNotice('Session saved to SQLite.');setPage('sessions')}catch{setError('Could not save. Make sure the FastAPI backend is running on port 8000.')}}
- async function deleteSession(id:number){try{const r=await fetch(`${API}/api/sessions/${id}`,{method:'DELETE'});if(!r.ok)throw Error();await loadSessions();setNotice('Session deleted.')}catch{setError('Delete failed: backend unavailable.')}}
- return <div className="shell">
- <aside className={`sidebar ${mobileNav?'open':''}`}><div className="brand"><div className="brand-icon"><ActivitySquare size={22}/></div><div><div className="brand-name">rehab<span>sense</span></div><div className="brand-sub">RECOVERY INTELLIGENCE</div></div><button className="icon mobile-close" onClick={()=>setMobileNav(false)}><X size={17}/></button></div>
- <div className="nav-label">WORKSPACE</div><nav>{([['overview',LayoutDashboard,'Overview'],['sessions',Activity,'Session history'],['protocol',Target,'Exercise protocol'],['exercises',Hand,'Exercise list']] as const).map(([key,Icon,label])=><button key={key} className={`nav-item ${page===key?'active':''}`} onClick={()=>{setPage(key);setMobileNav(false)}}><Icon size={18}/>{label}{page===key&&<i/>}</button>)}</nav>
- <div className="side-spacer"/><div className="device-card"><div className="device-top"><span><Radio size={16}/></span><i className={apiOnline?'online':''}/></div><b>Sensor bridge</b><p>{apiOnline?'Backend connected':'Backend not detected'}</p><div className="meter"><span style={{width:apiOnline?'100%':'14%'}}/></div><div className="device-foot"><span>{apiOnline?'API online':'Waiting for API'}</span><b>{apiOnline?'READY':'OFFLINE'}</b></div></div>
- <div className="side-user"><div className="avatar">MS</div><div><b>Mind Spark</b><small>Project workspace</small></div><Settings2 size={16}/></div></aside>
- {mobileNav&&<button className="scrim" onClick={()=>setMobileNav(false)}/>}
- <main><header className="topbar"><div className="crumbs"><button className="icon mobile-menu" onClick={()=>setMobileNav(true)}><Menu size={19}/></button><span>Workspace</span><i>/</i><b>{page==='overview'?'Overview':page==='sessions'?'Session history':page==='protocol'?'Exercise protocol':'Exercise list'}</b></div><div className="top-actions"><span className="demo-pill"><i/>{status==='running'?'DEMO STREAM ACTIVE':'DEMO MODE'}</span><Bell size={17}/><span className="today">{new Date().toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})}</span></div></header>
- <div className="content"><div className="page-heading"><div><div className="eyebrow"><i/> REHABILITATION MONITORING / V2.0</div><h1>{page==='overview'?<>Movement, <em>measured.</em></>:page==='sessions'?<>Session <em>history.</em></>:page==='protocol'?<>Exercise <em>protocol.</em></>:<>Exercise <em>library.</em></>}</h1><p>{page==='overview'?'Review finger and wrist movement during a session.':page==='sessions'?'Review saved sessions and export records for analysis.':page==='protocol'?'Review the instructions for your selected finger or wrist exercise.':'Browse and select one of the 10 finger and wrist exercises.'}</p></div><div className="profile-chip"><span><Hand size={16}/></span><b>Demo profile</b><ChevronDown size={14}/></div></div>
- {notice&&<div className="notice"><CheckCircle2 size={16}/>{notice}<button onClick={()=>setNotice('')}><X size={15}/></button></div>}{error&&<div className="error"><X size={16}/>{error}<button onClick={()=>setError('')}>Dismiss</button></div>}
- {page==='overview'&&<><section className="hero"><div className="hero-grid"/><div className="hero-copy"><span className="hero-tag"><Sparkles size={13}/> SMART REHAB SESSION</span><h2>Every movement<br/>has a <em>story.</em></h2><p>Track motion patterns in real time and turn each exercise session into a measurable record.</p><div className="hero-buttons"><button className="primary" onClick={status==='running'?()=>setStatus('paused'):start}>{status==='running'?<><Pause size={15}/>Pause session</>:<><Play size={15}/>{status==='paused'?'Resume session':'Start demo session'}</>}</button>{status!=='idle'&&<button className="secondary" onClick={()=>void finish()}>Finish & save</button>}<span className="ready"><i className={status==='running'?'live':''}/>{status==='running'?'Recording demo data':status==='paused'?'Session paused':'Ready when you are'}</span></div></div>
- <div className="hero-art"><div className="orbit o1"/><div className="orbit o2"/><div className="orbit o3"/><div className="hand-art"><Hand size={100} strokeWidth={1.1}/><i/></div><div className="float-card flex-card"><i/> FLEXION <b>{latest?`${latest.flexion}°`:'—'}</b></div><div className="float-card track-card"><Activity size={13}/> MOTION TRACKING <span>▂▆▄▇</span></div><span className="cross cross1">+</span><span className="cross cross2">+</span></div><div className="hero-foot"><span><ShieldCheck size={14}/> Prototype monitoring only</span><span>01 <i/> LIVE MOVEMENT OVERVIEW</span></div></section>
- <div className="section-heading"><div><h3>Session at a glance</h3><p>Live indicators update while a demo session is running.</p></div><span className="section-state"><i className={status==='running'?'live':''}/>{status==='running'?'UPDATING LIVE':'AWAITING SESSION'}</span></div>
- <section className="metrics"><Metric icon={<Hand size={17}/>} label="Finger flexion" value={latest?`${latest.flexion}°`:'—'} sub="Simulated sensor angle" trend={latest?'LIVE':'NO DATA'}/><Metric icon={<Gauge size={17}/>} label="Wrist angle" value={latest?`${latest.wrist}°`:'—'} sub="Relative orientation estimate" trend={latest?'LIVE':'NO DATA'}/><Metric icon={<TrendingUp size={17}/>} label="Repetitions" value={String(reps)} sub={`Target: ${target} repetitions`} trend={`${progress}%`}/><Metric icon={<Timer size={17}/>} label="Session duration" value={fmtTime(seconds)} sub="Elapsed session time" trend={status.toUpperCase()}/></section>
- <section className="analytics"><div className="panel chart-panel"><div className="panel-head"><div><small>MOVEMENT ANALYTICS</small><h3>{selectedExercise} — Movement Analytics</h3><p>Session exercise: {selectedExercise} · {EXERCISES.find(x=>x.name===selectedExercise)?.signal} · simulated demo data</p></div><span className="chart-badge"><i/> LIVE SERIES</span></div><div className="chart">{chartData.length?<ResponsiveContainer width="100%" height="100%"><AreaChart data={chartData} margin={{top:12,right:7,left:-18,bottom:0}}><defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#35d6c1" stopOpacity={.25}/><stop offset="100%" stopColor="#35d6c1" stopOpacity={0}/></linearGradient></defs><CartesianGrid stroke="#1b3040" strokeDasharray="3 5" vertical={false}/><XAxis dataKey="time" tick={{fill:'#7891a0',fontSize:10}} tickLine={false} axisLine={false} minTickGap={25}/><YAxis domain={isWristExercise?[-60,60]:[0,100]} tick={{fill:'#7891a0',fontSize:10}} tickLine={false} axisLine={false}/><Tooltip contentStyle={{background:'#0b1a27',border:'1px solid #294453',borderRadius:9,color:'#e5f0f4',fontSize:12}}/><Area type="monotone" dataKey="movement" name={selectedExercise} stroke="#35d6c1" strokeWidth={2.5} fill="url(#fill)" activeDot={{r:4}}/></AreaChart></ResponsiveContainer>:<div className="empty"><span><Activity size={22}/></span><b>Your movement story starts here</b><p>Start a demo session to see the live trajectory.</p><button className="text-link" onClick={start}>Start demo <ArrowUpRight size={14}/></button></div>}</div><div className="chart-foot"><span><i/> {selectedExercise}</span><span><i className="grey"/> Simulated demo stream</span><b>{readings.length} samples</b></div></div>
- <div className="panel goal-panel"><div className="panel-head"><div><small>SESSION OBJECTIVE</small><h3>Repetition goal</h3><p>Adjust the demo target</p></div><span className="goal-icon"><Target size={18}/></span></div><div className="goal-ring" style={{'--progress':`${progress*3.6}deg`} as React.CSSProperties}><div><b>{reps}<small> / {target}</small></b><span>REPETITIONS</span></div></div><div className="goal-caption"><b>{progress}%</b> of selected target</div><input aria-label="Repetition target" type="range" min="5" max="30" step="5" value={target} onChange={e=>setTarget(Number(e.target.value))}/><div className="range-labels"><span>5 reps</span><span>30 reps</span></div><div className="goal-note"><BrainCircuit size={15}/><span>Demo target only. Real exercise goals should be set with a qualified clinician.</span></div></div></section>
- <section className="lower"><div className="panel snapshot"><div className="panel-head"><div><small>MOVEMENT SNAPSHOT</small><h3>Session indicators</h3></div><span className="badge">DEMO DATA</span></div><Snapshot icon={<SlidersHorizontal size={16}/>} title="Average finger flexion" detail="Mean of current samples" value={readings.length?`${Math.round(avg(readings.map(r=>r.flexion)))}°`:'—'}/><Snapshot icon={<Activity size={16}/>} title="Average wrist angle" detail="Relative angle estimate" value={readings.length?`${Math.round(avg(readings.map(r=>r.wrist)))}°`:'—'}/><Snapshot icon={<Clock3 size={16}/>} title="Samples captured" detail="Current browser session" value={String(readings.length)}/></div>
- <div className="panel recent"><div className="panel-head"><div><small>YOUR ACTIVITY</small><h3>Recent sessions</h3><p>Saved to local database</p></div><button className="text-link" onClick={()=>setPage('sessions')}>View all <ArrowUpRight size={14}/></button></div>{sessions.length?sessions.slice(0,3).map(s=><div className="recent-row" key={s.id}><span className="recent-icon"><Activity size={16}/></span><div><b>{s.exercise_name || 'Unspecified exercise'}</b><small>{s.repetitions} repetitions · {dateLabel(s.started_at)}</small></div><code>{fmtTime(s.duration_seconds)}</code></div>):<div className="no-recent"><Clock3 size={22}/><b>No saved sessions yet</b><span>Finish a demo session to create your first record.</span></div>}</div></section></>}
- {page==='sessions'&&<section className="panel history"><div className="panel-head"><div><small>LOCAL RECORDS</small><h3>Session history</h3><p>Saved on this computer using SQLite.</p></div><a className="secondary export" href={`${API}/api/sessions/export.pdf`}><Download size={15}/> Export PDF</a></div>{sessions.length?<div className="table-wrap"><table><thead><tr><th>SESSION</th><th>EXERCISE</th><th>DATE & TIME</th><th>DURATION</th><th>REPS</th><th>AVG. FLEXION</th><th>MODE</th><th/></tr></thead><tbody>{sessions.map(s=><tr key={s.id}><td><code>RS-{String(s.id).padStart(4,'0')}</code></td><td><strong>{s.exercise_name || 'Unspecified exercise'}</strong></td><td>{dateLabel(s.started_at)}</td><td>{fmtTime(s.duration_seconds)}</td><td><b>{s.repetitions}</b></td><td>{s.average_flexion}°</td><td><span className="badge">{s.mode}</span></td><td><button className="delete" onClick={()=>void deleteSession(s.id)}>Delete</button></td></tr>)}</tbody></table></div>:<div className="history-empty"><span><Activity size={22}/></span><h3>Nothing recorded yet</h3><p>Run and finish a demo session. Saved records will appear here.</p><button className="primary" onClick={()=>{setPage('overview');start()}}><Play size={15}/> Start demo session</button></div>}</section>}
- {page==='exercises'&&<section className="protocol-layout"><div className="panel protocol"><small>EXERCISE LIST · 10 MOVEMENTS</small><h3>Finger & wrist exercise library</h3><p className="protocol-intro">Choose the movement you want to perform. Then open its separate exercise protocol to review the movement steps before starting a session.</p><div className="exercise-list">{EXERCISES.map((ex,index)=><button type="button" key={ex.name} className={`exercise-option ${selectedExercise===ex.name?'selected':''}`} onClick={()=>setSelectedExercise(ex.name)}><span className="exercise-number">{String(index+1).padStart(2,'0')}</span><span className="exercise-copy"><b>{ex.name}</b><small>{ex.region} movement</small></span>{selectedExercise===ex.name&&<CheckCircle2 size={17}/>}</button>)}</div><div className="selected-protocol"><small>YOUR SELECTION</small><b>{selectedExercise}</b><p>{EXERCISES.find(x=>x.name===selectedExercise)?.description}</p><button className="primary" onClick={()=>setPage('protocol')}><ArrowUpRight size={15}/> Open exercise protocol</button></div></div><div className="panel safety"><span className="safety-icon"><ShieldCheck size={23}/></span><h3>Exercise guidance</h3><p>Use this library for demonstration and learning. Follow the clinician-approved exercise plan for an actual patient.</p>{['Select only the movement assigned by the clinician.','Move slowly and stay within a comfortable range.','Stop if movement causes pain or discomfort.'].map(t=><div className="safety-row" key={t}><CheckCircle2 size={15}/>{t}</div>)}</div></section>}
- {page==='protocol'&&<section className="protocol-layout"><div className="panel protocol"><small>SELECTED EXERCISE PROTOCOL</small><h3>{selectedExercise}</h3><p className="protocol-intro">{EXERCISES.find(x=>x.name===selectedExercise)?.description} Follow the range and repetition target approved by the treating clinician.</p><div className="step"><span>01</span><div><b>Prepare</b><p>Support the forearm or hand comfortably and begin from a relaxed starting position.</p></div><CheckCircle2 size={17}/></div><div className="step"><span>02</span><div><b>Perform the movement</b><p>{EXERCISES.find(x=>x.name===selectedExercise)?.description}</p></div><CheckCircle2 size={17}/></div><div className="step"><span>03</span><div><b>Return and repeat</b><p>Return to the starting position smoothly. Repeat only as directed by the clinician.</p></div><CheckCircle2 size={17}/></div><div className="selected-protocol"><small>SESSION WILL BE LABELLED</small><b>{selectedExercise}</b><p>When you start and finish the demo, this exercise name is saved with the session in Session History.</p><button className="primary" onClick={()=>{setPage('overview');start()}}><Play size={15}/> Start {selectedExercise} session</button><button className="text-link" onClick={()=>setPage('exercises')}><ArrowUpRight size={14}/> Back to exercise list</button></div></div><div className="panel safety"><span className="safety-icon"><ShieldCheck size={23}/></span><h3>Use responsibly</h3><p>RehabSense is an educational prototype. The current demo uses simulated movement values; it does not independently identify an exercise from real sensor data yet.</p>{['Stop if movement causes pain or discomfort.','Follow a qualified clinician’s instructions for real rehabilitation.','Automatic exercise recognition requires validated sensor data and classification logic.'].map(t=><div className="safety-row" key={t}><CheckCircle2 size={15}/>{t}</div>)}</div></section>}
- <footer><span><Activity size={13}/> RehabSense <i>/</i> Movement intelligence, with care.</span><span><i className={apiOnline?'online':''}/>{apiOnline?'API connected':'API disconnected'} · v2.0.0</span></footer></div></main></div>
+const API = import.meta.env.VITE_API_BASE || 'http://localhost:8000'
+
+type User = {
+  id: number
+  name: string
+  email: string
+  role: string
+  patient_code?: string
 }
-function Metric({icon,label,value,sub,trend}:{icon:React.ReactNode;label:string;value:string;sub:string;trend:string}){return <div className="metric"><div className="metric-top"><span>{icon}</span><small>{trend}</small></div><label>{label}</label><strong>{value}</strong><p>{sub}</p><i/></div>}
-function Snapshot({icon,title,detail,value}:{icon:React.ReactNode;title:string;detail:string;value:string}){return <div className="snapshot-row"><span>{icon}</span><div><b>{title}</b><small>{detail}</small></div><strong>{value}</strong></div>}
+
+type Reading = {
+  flex_angle: number
+  wrist_angle: number
+  reps: number
+  quality: number
+  received_at: string
+  device_id: string
+}
+
+type Session = {
+  id: number
+  exercise_name: string
+  duration_seconds: number
+  reps: number
+  average_quality: number
+  max_rom: number
+  created_at: string
+}
+
+type Exercise = {
+  id: string
+  name: string
+  region: string
+  description: string
+  target_rom: number
+  sets: number
+  reps: number
+  icon: string
+}
+
+type ApiFunction = (
+  path: string,
+  options?: RequestInit
+) => Promise<Response>
+
+const exerciseFallback: Exercise[] = [
+  {
+    id: 'finger-flexion',
+    name: 'Finger Flexion',
+    region: 'Fingers',
+    description: 'Practice controlled finger closing and opening movements.',
+    target_rom: 90,
+    sets: 3,
+    reps: 10,
+    icon: 'hand',
+  },
+  {
+    id: 'finger-extension',
+    name: 'Finger Extension',
+    region: 'Fingers',
+    description: 'Practice extending and relaxing the fingers.',
+    target_rom: 70,
+    sets: 3,
+    reps: 10,
+    icon: 'hand',
+  },
+  {
+    id: 'wrist-rotation',
+    name: 'Wrist Rotation',
+    region: 'Wrist',
+    description: 'Explore comfortable wrist rotation with steady movement.',
+    target_rom: 60,
+    sets: 2,
+    reps: 8,
+    icon: 'rotate',
+  },
+  {
+    id: 'grip-strength',
+    name: 'Grip Strength',
+    region: 'Hand',
+    description: 'Practice gentle grip and release using a soft therapy object.',
+    target_rom: 60,
+    sets: 3,
+    reps: 10,
+    icon: 'activity',
+  },
+  {
+    id: 'wrist-flexion',
+    name: 'Wrist Flexion',
+    region: 'Wrist',
+    description: 'Move the wrist forward within a comfortable range.',
+    target_rom: 45,
+    sets: 2,
+    reps: 8,
+    icon: 'rotate',
+  },
+  {
+    id: 'wrist-extension',
+    name: 'Wrist Extension',
+    region: 'Wrist',
+    description: 'Move the wrist backward with slow controlled motion.',
+    target_rom: 45,
+    sets: 2,
+    reps: 8,
+    icon: 'rotate',
+  },
+  {
+    id: 'finger-abduction',
+    name: 'Finger Abduction',
+    region: 'Fingers',
+    description: 'Gently spread the fingers apart and return them together.',
+    target_rom: 35,
+    sets: 2,
+    reps: 10,
+    icon: 'hand',
+  },
+  {
+    id: 'finger-adduction',
+    name: 'Finger Adduction',
+    region: 'Fingers',
+    description: 'Bring separated fingers together with controlled movement.',
+    target_rom: 35,
+    sets: 2,
+    reps: 10,
+    icon: 'hand',
+  },
+  {
+    id: 'thumb-opposition',
+    name: 'Thumb Opposition',
+    region: 'Thumb',
+    description: 'Move the thumb toward each fingertip in sequence.',
+    target_rom: 50,
+    sets: 2,
+    reps: 8,
+    icon: 'hand',
+  },
+  {
+    id: 'wrist-radial-ulnar',
+    name: 'Radial & Ulnar Deviation',
+    region: 'Wrist',
+    description: 'Move the wrist gently side to side without forcing the range.',
+    target_rom: 35,
+    sets: 2,
+    reps: 8,
+    icon: 'rotate',
+  },
+]
+
+function App() {
+  const [token, setToken] = useState(
+    () => localStorage.getItem('rs_token') || ''
+  )
+  const [user, setUser] = useState<User | null>(null)
+  const [page, setPage] = useState('Dashboard')
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const [sessions, setSessions] = useState<Session[]>([])
+  const [exercises, setExercises] = useState<Exercise[]>(exerciseFallback)
+  const [latest, setLatest] = useState<Reading | null>(null)
+  const [selected, setSelected] = useState('finger-flexion')
+  const [recording, setRecording] = useState(false)
+  const [started, setStarted] = useState<number | null>(null)
+  const [sessionReps, setSessionReps] = useState(0)
+  const [notice, setNotice] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  const headers = useMemo(
+    () => ({
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    }),
+    [token]
+  )
+
+  async function api(path: string, options: RequestInit = {}) {
+    const response = await fetch(API + path, {
+      ...options,
+      headers: {
+        ...headers,
+        ...(options.headers || {}),
+      },
+    })
+
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({
+        detail: 'Request failed',
+      }))
+
+      throw new Error(data.detail || 'Request failed')
+    }
+
+    return response
+  }
+
+  async function refresh() {
+    if (!token) return
+
+    setLoading(true)
+
+    try {
+      const [meResponse, sessionsResponse, exercisesResponse] =
+        await Promise.all([
+          api('/api/auth/me'),
+          api('/api/sessions'),
+          api('/api/exercises'),
+        ])
+
+      const userData = await meResponse.json()
+      const sessionData = await sessionsResponse.json()
+      const exerciseData = await exercisesResponse.json()
+
+      setUser(userData)
+      setSessions(Array.isArray(sessionData) ? sessionData : [])
+
+      if (Array.isArray(exerciseData) && exerciseData.length > 0) {
+        setExercises(exerciseData)
+      }
+
+      try {
+        const sensorResponse = await api('/api/sensor/latest')
+        const sensorData = await sensorResponse.json()
+        const reading = sensorData.reading || null
+
+        setLatest(reading)
+
+        if (reading) {
+          setSessionReps(reading.reps || 0)
+        }
+      } catch {
+        setLatest(null)
+      }
+    } catch (error) {
+      setNotice((error as Error).message)
+      logout()
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  function logout() {
+    localStorage.removeItem('rs_token')
+    setToken('')
+    setUser(null)
+    setLatest(null)
+    setRecording(false)
+    setStarted(null)
+    setPage('Dashboard')
+  }
+
+  useEffect(() => {
+    if (token) {
+      void refresh()
+    }
+  }, [token])
+
+  useEffect(() => {
+    if (!token) return
+
+    const interval = window.setInterval(async () => {
+      try {
+        const response = await api('/api/sensor/latest')
+        const data = await response.json()
+        const reading = data.reading || null
+
+        setLatest(reading)
+
+        if (reading) {
+          setSessionReps(reading.reps || 0)
+        }
+      } catch {
+        // Keep the application running if the sensor is temporarily unavailable.
+      }
+    }, 1800)
+
+    return () => window.clearInterval(interval)
+  }, [token, headers])
+
+  async function saveSession() {
+    if (!started) {
+      setNotice('Start a session before saving.')
+      return
+    }
+
+    const duration = Math.max(
+      1,
+      Math.round((Date.now() - started) / 1000)
+    )
+
+    try {
+      await api('/api/sessions', {
+        method: 'POST',
+        body: JSON.stringify({
+          exercise_id: selected,
+          duration_seconds: duration,
+          reps: sessionReps,
+          average_quality: latest?.quality || 0,
+          max_rom: latest?.flex_angle || 0,
+        }),
+      })
+
+      setRecording(false)
+      setStarted(null)
+      setSessionReps(0)
+
+      await refresh()
+
+      setPage('Session History')
+      setNotice('Session saved successfully.')
+    } catch (error) {
+      setNotice((error as Error).message)
+    }
+  }
+
+  async function downloadReport(id: number) {
+    try {
+      const response = await api(`/api/sessions/${id}/report`)
+      const blob = await response.blob()
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+
+      link.href = url
+      link.download = `rehabsense-session-${id}.pdf`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+
+      URL.revokeObjectURL(url)
+    } catch (error) {
+      setNotice((error as Error).message)
+    }
+  }
+
+  const active =
+    exercises.find((exercise) => exercise.id === selected) ||
+    exerciseFallback[0]
+
+  if (!token || !user) {
+    return (
+      <Auth
+        onLogin={(newToken) => {
+          localStorage.setItem('rs_token', newToken)
+          setToken(newToken)
+        }}
+        notice={notice}
+      />
+    )
+  }
+
+  const navigation: { name: string; Icon: LucideIcon }[] = [
+    { name: 'Dashboard', Icon: House },
+    ...(user.role === 'doctor'
+      ? [{ name: 'Doctor Dashboard', Icon: HeartPulse }]
+      : []),
+    { name: 'Exercises', Icon: Dumbbell },
+    { name: 'Live Monitoring', Icon: Activity },
+    { name: 'Session History', Icon: ClipboardList },
+    { name: 'Reports', Icon: FileText },
+    { name: 'Settings', Icon: Settings },
+  ]
+
+  return (
+    <div className="app-shell">
+      <aside className={`sidebar ${mobileOpen ? 'open' : ''}`}>
+        <div className="brand">
+          <div className="brand-mark">✳</div>
+          <div>
+            <b>RehabSense</b>
+            <small>Move · Heal · Thrive</small>
+          </div>
+        </div>
+
+        <div className="nav-label">WORKSPACE</div>
+
+        {navigation.map(({ name, Icon }) => (
+          <button
+            key={name}
+            className={`nav-item ${page === name ? 'active' : ''}`}
+            onClick={() => {
+              setPage(name)
+              setMobileOpen(false)
+            }}
+          >
+            <Icon size={17} />
+            {name}
+          </button>
+        ))}
+
+        <div className="side-bottom">
+          <div className="help-card">
+            <CircleHelp size={18} />
+            <b>Need assistance?</b>
+            <span>Explore your recovery guide</span>
+          </div>
+
+          <div className="user-mini">
+            <div className="avatar">
+              {user.name.slice(0, 1).toUpperCase()}
+            </div>
+
+            <div className="user-info">
+              <b>{user.name}</b>
+              <small>
+                {user.role} · {user.patient_code || 'Member'}
+              </small>
+            </div>
+
+            <button
+              className="icon-btn"
+              onClick={logout}
+              title="Sign out"
+            >
+              <LogOut size={16} />
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <main className="main">
+        <header className="topbar">
+          <button
+            className="icon-btn mobile-menu"
+            onClick={() => setMobileOpen(!mobileOpen)}
+          >
+            <Menu />
+          </button>
+
+          <div className="crumb">
+            Workspace <span>/</span> <b>{page}</b>
+          </div>
+
+          <div className="top-actions">
+            <div className="searchbox">
+              <Search size={15} />
+              <input
+                placeholder="Search anything..."
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    setPage('Exercises')
+                  }
+                }}
+              />
+            </div>
+
+            <button className="icon-btn" title="Notifications">
+              <Bell size={18} />
+            </button>
+
+            <div className="top-avatar">
+              {user.name.slice(0, 1).toUpperCase()}
+            </div>
+          </div>
+        </header>
+
+        {notice && (
+          <div className="notice" onClick={() => setNotice('')}>
+            {notice}
+            <button onClick={() => setNotice('')}>×</button>
+          </div>
+        )}
+
+        {page === 'Dashboard' && (
+          <Dashboard
+            user={user}
+            sessions={sessions}
+            latest={latest}
+            setPage={setPage}
+            exercises={exercises}
+          />
+        )}
+
+        {page === 'Doctor Dashboard' && (
+          <DoctorDashboard api={api} />
+        )}
+
+        {page === 'Exercises' && (
+          <ExercisePage
+            exercises={exercises}
+            onStart={(id) => {
+              setSelected(id)
+              setPage('Live Monitoring')
+            }}
+          />
+        )}
+
+        {page === 'Live Monitoring' && (
+          <LivePage
+            latest={latest}
+            active={active}
+            recording={recording}
+            setRecording={setRecording}
+            started={started}
+            setStarted={setStarted}
+            reps={sessionReps}
+            setReps={setSessionReps}
+            save={saveSession}
+          />
+        )}
+
+        {page === 'Session History' && (
+          <HistoryPage
+            sessions={sessions}
+            download={downloadReport}
+          />
+        )}
+
+        {page === 'Reports' && (
+          <ReportsPage
+            sessions={sessions}
+            download={downloadReport}
+          />
+        )}
+
+        {page === 'Settings' && (
+          <SettingsPage
+            user={user}
+            api={api}
+            refresh={refresh}
+            setNotice={setNotice}
+          />
+        )}
+
+        <footer className="footer">
+          <span>© 2026 RehabSense</span>
+          <span>
+            Advanced rehabilitation · Real-time insights · Better tomorrow
+          </span>
+          <span>Because every movement matters.</span>
+        </footer>
+      </main>
+    </div>
+  )
+}
+
+function Auth({
+  onLogin,
+  notice,
+}: {
+  onLogin: (token: string) => void
+  notice: string
+}) {
+  const [mode, setMode] = useState<'login' | 'register'>('login')
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [role, setRole] = useState('patient')
+  const [show, setShow] = useState(false)
+  const [error, setError] = useState(notice)
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError('')
+
+    try {
+      const response = await fetch(
+        `${API}/api/auth/${mode === 'login' ? 'login' : 'register'}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(
+            mode === 'login'
+              ? { email, password }
+              : { name, email, password, role }
+          ),
+        }
+      )
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.detail || 'Unable to continue')
+      }
+
+      onLogin(data.access_token)
+    } catch (error) {
+      setError((error as Error).message)
+    }
+  }
+
+  return (
+    <div className="auth-page">
+      <section className="auth-visual">
+        <div className="auth-brand">
+          <span className="brand-mark">✳</span>
+          <div>
+            <b>RehabSense</b>
+            <small>Move · Heal · Thrive</small>
+          </div>
+        </div>
+
+        <div className="auth-copy">
+          <span className="eyebrow">MOVEMENT INTELLIGENCE</span>
+          <h1>
+            Smarter
+            <br />
+            Rehabilitation.
+            <br />
+            A Healthier <i>You.</i>
+          </h1>
+
+          <p>
+            Monitor, understand and improve hand and wrist movement
+            with meaningful rehabilitation insights.
+          </p>
+
+          <div className="auth-pills">
+            <span>
+              <ShieldCheck />
+              Evidence-led design
+            </span>
+            <span>
+              <Activity />
+              Real-time monitoring
+            </span>
+          </div>
+        </div>
+
+        <div className="auth-art">
+          <img
+            src="/images/reference-hand-hero.jpg"
+            alt="Anatomical hand visualization"
+          />
+          <div className="orbit orbit-one" />
+          <div className="orbit orbit-two" />
+        </div>
+
+        <div className="auth-quote">
+          Because every
+          <br />
+          movement matters...
+        </div>
+      </section>
+
+      <section className="auth-form-wrap">
+        <div className="auth-form">
+          <div className="auth-logo-small">
+            <span className="brand-mark">✳</span>
+            <div>
+              <b>RehabSense</b>
+              <small>Move · Heal · Thrive</small>
+            </div>
+          </div>
+
+          <span className="eyebrow">YOUR RECOVERY JOURNEY</span>
+
+          <h2>
+            {mode === 'login' ? 'Welcome Back' : 'Create Account'}
+          </h2>
+
+          <p className="muted">
+            {mode === 'login'
+              ? 'Sign in to continue your rehabilitation journey.'
+              : 'Create your account to get started.'}
+          </p>
+
+          {error && <div className="error">{error}</div>}
+
+          <form onSubmit={submit}>
+            {mode === 'register' && (
+              <label>
+                Full name
+                <input
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  required
+                  placeholder="Your name"
+                />
+              </label>
+            )}
+
+            <label>
+              Email address
+              <input
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                required
+                placeholder="you@example.com"
+              />
+            </label>
+
+            <label>
+              Password
+              <div className="password">
+                <input
+                  type={show ? 'text' : 'password'}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  required
+                  minLength={8}
+                  placeholder="At least 8 characters"
+                />
+
+                <button
+                  type="button"
+                  onClick={() => setShow(!show)}
+                  aria-label={show ? 'Hide password' : 'Show password'}
+                >
+                  {show ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
+            </label>
+
+            {mode === 'register' && (
+              <label>
+                Account type
+                <select
+                  value={role}
+                  onChange={(event) => setRole(event.target.value)}
+                >
+                  <option value="patient">Patient</option>
+                  <option value="doctor">Doctor</option>
+                </select>
+              </label>
+            )}
+
+            <button className="primary wide" type="submit">
+              {mode === 'login' ? 'Sign In' : 'Create Account'}
+              <ArrowUpRight size={17} />
+            </button>
+          </form>
+
+          <div className="auth-switch">
+            {mode === 'login'
+              ? "Don't have an account?"
+              : 'Already registered?'}
+
+            <button
+              onClick={() => {
+                setMode(mode === 'login' ? 'register' : 'login')
+                setError('')
+              }}
+            >
+              {mode === 'login' ? 'Sign Up' : 'Sign In'}
+            </button>
+          </div>
+
+          <small className="legal">
+            Your movement. Your progress. Your recovery.
+          </small>
+        </div>
+
+        <div className="auth-hand">
+          <img
+            src="/images/reference-hand-login.jpg"
+            alt="Anatomical hand movement"
+          />
+          <span>
+            Track. Improve.
+            <br />
+            Recover.
+          </span>
+        </div>
+      </section>
+    </div>
+  )
+}
+
+function Dashboard({
+  user,
+  sessions,
+  latest,
+  setPage,
+  exercises,
+}: {
+  user: User
+  sessions: Session[]
+  latest: Reading | null
+  setPage: (page: string) => void
+  exercises: Exercise[]
+}) {
+  const average = sessions.length
+    ? Math.round(
+        sessions.reduce(
+          (total, session) => total + session.average_quality,
+          0
+        ) / sessions.length
+      )
+    : 0
+
+  const totalDuration = sessions.reduce(
+    (total, session) => total + session.duration_seconds,
+    0
+  )
+
+  const sensorConnected =
+    !!latest &&
+    Date.now() - new Date(latest.received_at).getTime() < 10000
+
+  return (
+    <div className="content">
+      <div className="welcome-row">
+        <div>
+          <span className="eyebrow">YOUR OVERVIEW</span>
+          <h1>
+            Good morning, {user.name.split(' ')[0]} <span>✦</span>
+          </h1>
+          <p className="muted">
+            A little progress each day adds up to remarkable results.
+          </p>
+        </div>
+
+        <button
+          className="primary"
+          onClick={() => setPage('Live Monitoring')}
+        >
+          <Play size={16} />
+          Start a session
+        </button>
+      </div>
+
+      <div className="stat-grid">
+        <Stat
+          icon={<ChartNoAxesCombined />}
+          label="Sessions completed"
+          value={String(sessions.length)}
+          note="Your recorded sessions"
+        />
+
+        <Stat
+          icon={<Activity />}
+          label="Average movement quality"
+          value={`${average}%`}
+          note="From saved sessions"
+        />
+
+        <Stat
+          icon={<CalendarDays />}
+          label="Practice time"
+          value={`${Math.floor(totalDuration / 60)}m`}
+          note="Total recorded duration"
+        />
+
+        <Stat
+          icon={<Wifi />}
+          label="Hardware status"
+          value={sensorConnected ? 'Connected' : 'Offline'}
+          note={
+            sensorConnected
+              ? 'Receiving sensor readings'
+              : 'Waiting for ESP32'
+          }
+          tone={sensorConnected ? 'good' : 'neutral'}
+        />
+      </div>
+
+      <div className="dashboard-grid">
+        <section className="panel progress-panel">
+          <div className="panel-head">
+            <div>
+              <span className="eyebrow">PERFORMANCE</span>
+              <h3>Your progress overview</h3>
+            </div>
+            <span className="tag">All sessions</span>
+          </div>
+
+          {sessions.length > 0 ? (
+            <>
+              <div className="chart">
+                <div className="chart-y">
+                  <span>100%</span>
+                  <span>75%</span>
+                  <span>50%</span>
+                  <span>25%</span>
+                  <span>0%</span>
+                </div>
+
+                <svg
+                  viewBox="0 0 600 210"
+                  preserveAspectRatio="none"
+                >
+                  <defs>
+                    <linearGradient
+                      id="area"
+                      x1="0"
+                      x2="0"
+                      y1="0"
+                      y2="1"
+                    >
+                      <stop
+                        offset="0"
+                        stopColor="#e9795e"
+                        stopOpacity=".28"
+                      />
+                      <stop
+                        offset="1"
+                        stopColor="#e9795e"
+                        stopOpacity="0"
+                      />
+                    </linearGradient>
+                  </defs>
+
+                  {[15, 58, 101, 144, 187].map((y) => (
+                    <line
+                      key={y}
+                      x1="0"
+                      x2="600"
+                      y1={y}
+                      y2={y}
+                      stroke="#eadfd4"
+                      strokeDasharray="4 5"
+                    />
+                  ))}
+
+                  <path
+                    d={
+                      sessions
+                        .slice(0, 8)
+                        .reverse()
+                        .map((session, index) => {
+                          const x =
+                            index *
+                            (600 /
+                              Math.max(
+                                1,
+                                Math.min(7, sessions.length - 1)
+                              ))
+
+                          const y =
+                            187 - session.average_quality * 1.7
+
+                          return `${index ? 'L' : 'M'} ${x} ${y}`
+                        })
+                        .join(' ') +
+                      ` L ${
+                        Math.min(
+                          600,
+                          (Math.min(8, sessions.length) - 1) *
+                            (600 /
+                              Math.max(
+                                1,
+                                Math.min(7, sessions.length - 1)
+                              ))
+                        )
+                      } 187 L 0 187 Z`
+                    }
+                    fill="url(#area)"
+                  />
+
+                  <polyline
+                    points={sessions
+                      .slice(0, 8)
+                      .reverse()
+                      .map((session, index) => {
+                        const x =
+                          index *
+                          (600 /
+                            Math.max(
+                              1,
+                              Math.min(7, sessions.length - 1)
+                            ))
+
+                        const y =
+                          187 - session.average_quality * 1.7
+
+                        return `${x},${y}`
+                      })
+                      .join(' ')}
+                    fill="none"
+                    stroke="#df765b"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                  />
+
+                  {sessions.slice(0, 8).reverse().map((session, index) => {
+                    const x =
+                      index *
+                      (600 /
+                        Math.max(
+                          1,
+                          Math.min(7, sessions.length - 1)
+                        ))
+
+                    const y = 187 - session.average_quality * 1.7
+
+                    return (
+                      <circle
+                        key={session.id}
+                        cx={x}
+                        cy={y}
+                        r="4"
+                        fill="#df765b"
+                      />
+                    )
+                  })}
+                </svg>
+              </div>
+
+              <div className="chart-x">
+                <span>Oldest</span>
+                <span>Latest session</span>
+              </div>
+            </>
+          ) : (
+            <div className="empty-chart">
+              <ChartNoAxesCombined size={34} />
+              <b>Your progress will appear here</b>
+              <span>
+                Complete and save a session to start building your trend.
+              </span>
+              <button
+                className="text-btn"
+                onClick={() => setPage('Exercises')}
+              >
+                Explore exercises <ArrowUpRight size={14} />
+              </button>
+            </div>
+          )}
+        </section>
+
+        <section className="panel recommended">
+          <div className="panel-head">
+            <div>
+              <span className="eyebrow">GET MOVING</span>
+              <h3>Exercise library</h3>
+            </div>
+
+            <button
+              className="text-btn"
+              onClick={() => setPage('Exercises')}
+            >
+              View all <ArrowUpRight size={14} />
+            </button>
+          </div>
+
+          <div className="recommend-art">
+            <Hand size={88} />
+            <div>
+              <b>
+                Small movements.
+                <br />
+                Meaningful progress.
+              </b>
+              <span>
+                Choose a guided movement and begin when you're ready.
+              </span>
+            </div>
+          </div>
+
+          {exercises.slice(0, 2).map((exercise) => (
+            <button
+              className="exercise-line"
+              key={exercise.id}
+              onClick={() => setPage('Exercises')}
+            >
+              <span className="exercise-icon">
+                <Hand size={18} />
+              </span>
+
+              <span>
+                <b>{exercise.name}</b>
+                <small>
+                  {exercise.region} · {exercise.reps} suggested reps
+                </small>
+              </span>
+
+              <ArrowUpRight size={16} />
+            </button>
+          ))}
+        </section>
+      </div>
+
+      <div className="panel recent-panel">
+        <div className="panel-head">
+          <div>
+            <span className="eyebrow">YOUR ACTIVITY</span>
+            <h3>Recent sessions</h3>
+          </div>
+
+          <button
+            className="text-btn"
+            onClick={() => setPage('Session History')}
+          >
+            See history <ArrowUpRight size={14} />
+          </button>
+        </div>
+
+        <SessionTable sessions={sessions.slice(0, 4)} />
+      </div>
+    </div>
+  )
+}
+
+function Stat({
+  icon,
+  label,
+  value,
+  note,
+  tone,
+}: {
+  icon: React.ReactNode
+  label: string
+  value: string
+  note: string
+  tone?: string
+}) {
+  return (
+    <div className="stat-card">
+      <div className="stat-icon">{icon}</div>
+      <div className="stat-label">{label}</div>
+      <div className="stat-value">{value}</div>
+      <div className={`stat-note ${tone || ''}`}>{note}</div>
+    </div>
+  )
+}
+
+function ExercisePage({
+  exercises,
+  onStart,
+}: {
+  exercises: Exercise[]
+  onStart: (id: string) => void
+}) {
+  return (
+    <div className="content">
+      <div className="page-heading">
+        <span className="eyebrow">MOVE WITH PURPOSE</span>
+        <h1>Exercise Library</h1>
+        <p className="muted">
+          Choose from guided movements designed for hand and wrist
+          rehabilitation.
+        </p>
+      </div>
+
+      <div className="exercise-grid">
+        {exercises.map((exercise, index) => (
+          <div className="exercise-card" key={exercise.id}>
+            <div className={`exercise-art art-${index % 4}`}>
+              <img
+                src="/images/reference-hand-hero.jpg"
+                alt="Hand rehabilitation exercise"
+              />
+              <span>{exercise.region}</span>
+            </div>
+
+            <div className="exercise-body">
+              <span className="eyebrow">
+                {exercise.region.toUpperCase()} PROTOCOL
+              </span>
+
+              <h3>{exercise.name}</h3>
+              <p>{exercise.description}</p>
+
+              <div className="exercise-meta">
+                <span>{exercise.sets} sets</span>
+                <span>{exercise.reps} reps</span>
+                <span>Target {exercise.target_rom}°</span>
+              </div>
+
+              <button
+                className="primary wide"
+                onClick={() => onStart(exercise.id)}
+              >
+                Start exercise <ArrowUpRight size={16} />
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="clinical-note">
+        <ShieldCheck size={19} />
+        <span>
+          Exercise guidance is general and must be adjusted by a qualified
+          clinician to each person's condition and comfort.
+        </span>
+      </div>
+    </div>
+  )
+}
+
+function LivePage({
+  latest,
+  active,
+  recording,
+  setRecording,
+  started,
+  setStarted,
+  reps,
+  setReps,
+  save,
+}: {
+  latest: Reading | null
+  active: Exercise
+  recording: boolean
+  setRecording: (value: boolean) => void
+  started: number | null
+  setStarted: (value: number | null) => void
+  reps: number
+  setReps: (value: number) => void
+  save: () => void
+}) {
+  const [elapsed, setElapsed] = useState(0)
+
+  useEffect(() => {
+    if (!recording || !started) return
+
+    const interval = window.setInterval(() => {
+      setElapsed(Math.floor((Date.now() - started) / 1000))
+    }, 500)
+
+    return () => window.clearInterval(interval)
+  }, [recording, started])
+
+  const connected =
+    !!latest &&
+    Date.now() - new Date(latest.received_at).getTime() < 10000
+
+  return (
+    <div className="content">
+      <div className="live-top">
+        <div>
+          <span className="eyebrow">SENSOR INTELLIGENCE</span>
+          <h1>Live Monitoring</h1>
+          <p className="muted">
+            Observe movement as your device streams real sensor data.
+          </p>
+        </div>
+
+        <span className={`connection ${connected ? 'online' : ''}`}>
+          {connected ? <Wifi size={14} /> : <WifiOff size={14} />}
+          {connected ? 'Device connected' : 'Waiting for hardware'}
+        </span>
+      </div>
+
+      <div className="live-layout">
+        <section className="live-visual">
+          <div className="live-visual-head">
+            <span>LIVE MOVEMENT VIEW</span>
+            <span className="device-chip">ESP32 · MPU6050</span>
+          </div>
+
+          <div className="hand-visual">
+            <div className="rings" />
+
+            <img
+              src="/images/reference-hand-monitor.jpg"
+              alt="Anatomical hand movement visualization"
+            />
+
+            <div className="hand-caption">
+              {connected
+                ? 'Sensor stream active'
+                : 'Connect your sensor to begin'}
+            </div>
+          </div>
+
+          <div className="live-footer">
+            <span className={`pulse ${connected ? '' : 'off'}`} />
+            {connected
+              ? 'Receiving device packets'
+              : 'No live readings received'}
+          </div>
+        </section>
+
+        <section className="live-data">
+          <div className="metric-grid">
+            <Metric
+              label="Finger flexion"
+              value={connected ? `${latest.flex_angle.toFixed(1)}°` : '—'}
+              icon={<Hand />}
+            />
+
+            <Metric
+              label="Wrist angle"
+              value={connected ? `${latest.wrist_angle.toFixed(1)}°` : '—'}
+              icon={<RotateCw />}
+            />
+
+            <Metric
+              label="Repetitions"
+              value={connected ? String(reps) : '—'}
+              icon={<Activity />}
+            />
+
+            <Metric
+              label="Movement quality"
+              value={connected ? `${latest.quality.toFixed(0)}%` : '—'}
+              icon={<Waves />}
+            />
+          </div>
+
+          <div className="panel target-panel">
+            <div className="panel-head">
+              <div>
+                <span className="eyebrow">ACTIVE PROTOCOL</span>
+                <h3>{active.name}</h3>
+              </div>
+
+              <span className="tag">
+                Target {active.target_rom}°
+              </span>
+            </div>
+
+            <div className="target-bar">
+              <div
+                style={{
+                  width: connected
+                    ? `${Math.min(
+                        100,
+                        ((latest.flex_angle || 0) / active.target_rom) * 100
+                      )}%`
+                    : '0%',
+                }}
+              />
+            </div>
+
+            <div className="target-ends">
+              <span>0°</span>
+              <b>
+                Current{' '}
+                {connected ? `${latest.flex_angle.toFixed(1)}°` : '—'}
+              </b>
+              <span>{active.target_rom}°</span>
+            </div>
+
+            <p className="muted small">
+              ROM progress is an estimate from calibrated sensor readings,
+              not a clinical measurement.
+            </p>
+          </div>
+
+          <div className="panel session-control">
+            <div>
+              <span className="eyebrow">SESSION CONTROLS</span>
+
+              <div className="timer">
+                {String(Math.floor(elapsed / 60)).padStart(2, '0')}:
+                {String(elapsed % 60).padStart(2, '0')}
+              </div>
+
+              <span className="muted small">
+                {recording
+                  ? 'Session in progress'
+                  : 'Ready when you are'}
+              </span>
+            </div>
+
+            <div className="control-buttons">
+              {!recording ? (
+                <button
+                  className="primary"
+                  onClick={() => {
+                    setStarted(Date.now())
+                    setElapsed(0)
+                    setReps(0)
+                    setRecording(true)
+                  }}
+                >
+                  <Play size={16} /> Start
+                </button>
+              ) : (
+                <>
+                  <button
+                    className="secondary"
+                    onClick={() => setRecording(false)}
+                  >
+                    <Pause size={16} /> Pause
+                  </button>
+
+                  <button className="primary" onClick={save}>
+                    <Square size={14} /> Finish & save
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div className="clinical-note">
+        <ShieldCheck size={19} />
+        <span>
+          Stop if you experience pain, dizziness or unusual discomfort.
+          Follow your clinician's prescribed range and repetitions.
+        </span>
+      </div>
+    </div>
+  )
+}
+
+function Metric({
+  label,
+  value,
+  icon,
+}: {
+  label: string
+  value: string
+  icon: React.ReactNode
+}) {
+  return (
+    <div className="metric-card">
+      <div className="metric-head">
+        {icon}
+        <span>{label}</span>
+      </div>
+      <b>{value}</b>
+    </div>
+  )
+}
+
+function HistoryPage({
+  sessions,
+  download,
+}: {
+  sessions: Session[]
+  download: (id: number) => void
+}) {
+  return (
+    <div className="content">
+      <div className="page-heading">
+        <span className="eyebrow">YOUR JOURNEY</span>
+        <h1>Session History</h1>
+        <p className="muted">
+          Review your recorded rehabilitation activity over time.
+        </p>
+      </div>
+
+      <div className="panel table-panel">
+        <SessionTable sessions={sessions} download={download} />
+      </div>
+    </div>
+  )
+}
+
+function SessionTable({
+  sessions,
+  download,
+}: {
+  sessions: Session[]
+  download?: (id: number) => void
+}) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Exercise</th>
+            <th>Duration</th>
+            <th>Repetitions</th>
+            <th>Quality</th>
+            <th>Report</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          {sessions.length > 0 ? (
+            sessions.map((session) => (
+              <tr key={session.id}>
+                <td>
+                  {new Date(session.created_at).toLocaleDateString()}
+                </td>
+                <td>
+                  <b>{session.exercise_name}</b>
+                </td>
+                <td>
+                  {Math.floor(session.duration_seconds / 60)}m{' '}
+                  {session.duration_seconds % 60}s
+                </td>
+                <td>{session.reps}</td>
+                <td>
+                  <span className="quality">
+                    {session.average_quality}%
+                  </span>
+                </td>
+                <td>
+                  {download && (
+                    <button
+                      className="download-btn"
+                      onClick={() => download(session.id)}
+                    >
+                      <Download size={14} /> PDF
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))
+          ) : (
+            <tr>
+              <td colSpan={6}>
+                <div className="empty-state">
+                  <ClipboardList size={28} />
+                  <b>No sessions recorded yet</b>
+                  <span>Saved sessions will appear here.</span>
+                </div>
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function ReportsPage({
+  sessions,
+  download,
+}: {
+  sessions: Session[]
+  download: (id: number) => void
+}) {
+  return (
+    <div className="content">
+      <div className="page-heading">
+        <span className="eyebrow">CLINICAL SUMMARY</span>
+        <h1>Reports</h1>
+        <p className="muted">
+          Download a PDF record for each completed session.
+        </p>
+      </div>
+
+      <div className="report-grid">
+        <div className="report-intro">
+          <FileText size={30} />
+          <h3>Session reports</h3>
+          <p>
+            Each report includes exercise details, duration, repetitions,
+            estimated movement quality and maximum recorded ROM.
+          </p>
+          <b>{sessions.length} reports available</b>
+        </div>
+
+        <div className="panel">
+          <SessionTable sessions={sessions} download={download} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function DoctorDashboard({ api }: { api: ApiFunction }) {
+  const [patients, setPatients] = useState<any[]>([])
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    api('/api/doctor/patients')
+      .then((response) => response.json())
+      .then((data) => {
+        setPatients(Array.isArray(data) ? data : [])
+      })
+      .catch((requestError) => {
+        setError((requestError as Error).message)
+      })
+  }, [])
+
+  const totalSessions = patients.reduce(
+    (total, patient) => total + (Number(patient.sessions) || 0),
+    0
+  )
+
+  return (
+    <div className="content">
+      <div className="page-heading">
+        <span className="eyebrow">CLINICIAN WORKSPACE</span>
+        <h1>Doctor Dashboard</h1>
+        <p className="muted">
+          A simple overview of registered patient accounts and recorded
+          activity.
+        </p>
+      </div>
+
+      {error && <div className="error">{error}</div>}
+
+      <div className="stat-grid">
+        <Stat
+          icon={<UserRound />}
+          label="Registered patients"
+          value={String(patients.length)}
+          note="Registered patient accounts"
+        />
+
+        <Stat
+          icon={<ClipboardList />}
+          label="Recorded sessions"
+          value={String(totalSessions)}
+          note="Across listed patients"
+        />
+
+        <Stat
+          icon={<ShieldCheck />}
+          label="Workspace"
+          value="Clinician"
+          note="Clinician workspace"
+        />
+      </div>
+
+      <div className="panel table-panel">
+        <div className="panel-head">
+          <div>
+            <span className="eyebrow">PATIENT DIRECTORY</span>
+            <h3>Registered patients</h3>
+          </div>
+        </div>
+
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Patient</th>
+                <th>Email</th>
+                <th>Patient reference</th>
+                <th>Sessions</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {patients.length > 0 ? (
+                patients.map((patient) => (
+                  <tr key={patient.id}>
+                    <td>
+                      <b>{patient.name}</b>
+                    </td>
+                    <td>{patient.email}</td>
+                    <td>{patient.patient_code || '—'}</td>
+                    <td>{patient.sessions}</td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={4}>
+                    <div className="empty-state">
+                      <UserRound size={28} />
+                      <b>No patient accounts found</b>
+                      <span>
+                        Patient accounts will appear here after registration.
+                      </span>
+                    </div>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="clinical-note">
+        <ShieldCheck size={19} />
+        <span>Patient activity and session records.</span>
+      </div>
+    </div>
+  )
+}
+
+function SettingsPage({
+  user,
+  api,
+  refresh,
+  setNotice,
+}: {
+  user: User
+  api: ApiFunction
+  refresh: () => Promise<void>
+  setNotice: (message: string) => void
+}) {
+  const [phone, setPhone] = useState('')
+  const [code, setCode] = useState(user.patient_code || '')
+
+  async function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    try {
+      await api('/api/profile', {
+        method: 'PUT',
+        body: JSON.stringify({
+          phone,
+          patient_code: code,
+        }),
+      })
+
+      setNotice('Profile updated.')
+      await refresh()
+    } catch (error) {
+      setNotice((error as Error).message)
+    }
+  }
+
+  return (
+    <div className="content">
+      <div className="page-heading">
+        <span className="eyebrow">PREFERENCES</span>
+        <h1>Settings</h1>
+        <p className="muted">Manage your profile information.</p>
+      </div>
+
+      <div className="panel settings-panel">
+        <div className="settings-avatar">
+          <UserRound size={26} />
+        </div>
+
+        <h3>Personal profile</h3>
+        <p className="muted">Signed in as {user.email}</p>
+
+        <form onSubmit={save}>
+          <label>
+            Full name
+            <input value={user.name} disabled />
+          </label>
+
+          <label>
+            Phone number
+            <input
+              value={phone}
+              onChange={(event) => setPhone(event.target.value)}
+              placeholder="Optional"
+            />
+          </label>
+
+          <label>
+            Patient reference
+            <input
+              value={code}
+              onChange={(event) => setCode(event.target.value)}
+              placeholder="Optional patient code"
+            />
+          </label>
+
+          <button className="primary" type="submit">
+            Save changes
+          </button>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+export default App
